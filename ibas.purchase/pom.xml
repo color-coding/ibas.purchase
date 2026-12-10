@@ -20,6 +20,12 @@
     <dependencies>
         <dependency>
             <groupId>org.colorcoding.apps</groupId>
+            <artifactId>ibas.approvalprocess</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.colorcoding.apps</groupId>
             <artifactId>ibas.materials</artifactId>
             <version>${project.version}</version>
         </dependency>
