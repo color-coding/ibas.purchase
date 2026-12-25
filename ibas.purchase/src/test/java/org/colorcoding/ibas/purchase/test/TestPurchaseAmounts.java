@@ -5,13 +5,16 @@ import java.math.BigDecimal;
 import org.colorcoding.ibas.bobas.bo.IBusinessObject;
 import org.colorcoding.ibas.bobas.core.IFieldedObject;
 import org.colorcoding.ibas.bobas.core.IPropertyInfo;
+import org.colorcoding.ibas.bobas.rule.BusinessRuleException;
 import org.colorcoding.ibas.bobas.rule.BusinessRulesManager;
 import org.colorcoding.ibas.bobas.rule.IBusinessRule;
+import org.colorcoding.ibas.bobas.rule.IBusinessRuleExecutor;
 import org.colorcoding.ibas.purchase.bo.downpaymentrequest.DownPaymentRequest;
 import org.colorcoding.ibas.purchase.bo.purchasecreditnote.PurchaseCreditNote;
 import org.colorcoding.ibas.purchase.bo.purchaseinvoice.PurchaseInvoice;
 import org.colorcoding.ibas.purchase.bo.purchaseorder.IPurchaseOrderItem;
 import org.colorcoding.ibas.purchase.bo.purchaseorder.PurchaseOrder;
+import org.colorcoding.ibas.purchase.bo.purchaseorder.PurchaseOrderItem;
 import org.colorcoding.ibas.purchase.bo.purchasereserveinvoice.PurchaseReserveInvoice;
 import org.colorcoding.ibas.sales.rules.BusinessRuleDeductionDiscount;
 import org.colorcoding.ibas.sales.rules.BusinessRuleDeductionPriceTaxTotal;
@@ -19,22 +22,33 @@ import org.colorcoding.ibas.sales.rules.BusinessRuleDeductionPriceTaxTotal;
 /** 金额回归：执行实际业务对象注册的业务规则，不使用测试公式代替实现。 */
 public class TestPurchaseAmounts extends AbstractBusinessTestCase {
 
-	private void calculate(IBusinessObject object) throws Exception {
-		BusinessRulesManager.create().getRules(object.getClass()).execute(object);
+	/**
+	 * 执行当前业务对象注册的全部规则。
+	 *
+	 * @param object 要计算金额的单据或明细
+	 * @throws BusinessRuleException 规则计算或校验失败时抛出
+	 */
+	private void calculate(IBusinessObject object) {
+		BusinessRulesManager.create().getExecutor(object.getClass()).execute(object);
 	}
 
-	private void executeRule(IBusinessObject object, Class<? extends IBusinessRule> type) throws Exception {
-		for (IBusinessRule rule : BusinessRulesManager.create().getRules(object.getClass())) {
-			if (type.isInstance(rule)) {
-				rule.execute(object);
+	/**
+	 * 确认目标规则已注册并声明触发属性，再执行匹配该属性的规则。
+	 *
+	 * @param object 待重算的单据明细
+	 * @param property 用于筛选已注册规则的输入属性
+	 * @param type 预期参与本次计算的规则类型
+	 * @throws BusinessRuleException 规则计算或校验失败时抛出
+	 */
+	private void calculateFor(IBusinessObject object, IPropertyInfo<?> property, Class<? extends IBusinessRule> type) {
+		IBusinessRuleExecutor executor = BusinessRulesManager.create().getExecutor(object.getClass());
+		for (IBusinessRule rule : executor) {
+			if (type.isInstance(rule) && rule.getInputProperties().contains(property)) {
+				executor.execute(object, property);
 				return;
 			}
 		}
-		fail(object.getClass().getSimpleName() + " must register " + type.getSimpleName());
-	}
-
-	private void calculatePrice(IBusinessObject object) throws Exception {
-		executeRule(object, BusinessRuleDeductionPriceTaxTotal.class);
+		fail(object.getClass().getSimpleName() + " must register " + type.getSimpleName() + " for " + property.getName());
 	}
 
 	public void testPU_A01_TaxInclusivePrice() throws Exception {
@@ -54,6 +68,11 @@ public class TestPurchaseAmounts extends AbstractBusinessTestCase {
 		assertAmount("339", order.getDocumentTotal());
 	}
 
+	/**
+	 * 核对税前定价及数量变化后按行总计触发的重算结果。
+	 *
+	 * @throws Exception 业务对象初始化或规则执行失败时抛出
+	 */
 	public void testPU_A02_TaxExclusivePriceAndQuantityChange() throws Exception {
 		PurchaseOrder order = new PurchaseOrder();
 		order.setSupplierCode("AMOUNT-PARTNER");
@@ -66,15 +85,20 @@ public class TestPurchaseAmounts extends AbstractBusinessTestCase {
 		calculate(order);
 		assertAmount("226", line.getLineTotal());
 		assertAmount("26", line.getTaxTotal());
-		// 数量与库存数量均为本次业务输入；只验证已注册的价格规则重算。
+		// 数量与库存数量均为本次业务输入；按行总计触发价格重算和金额校验。
 		line.setQuantity(new BigDecimal("5"));
 		line.setInventoryQuantity(new BigDecimal("5"));
-		calculatePrice(line);
+		calculateFor(line, PurchaseOrderItem.PROPERTY_LINETOTAL, BusinessRuleDeductionPriceTaxTotal.class);
 		assertAmount("565", line.getLineTotal());
 		assertAmount("500", line.getPreTaxLineTotal());
 		assertAmount("65", line.getTaxTotal());
 	}
 
+	/**
+	 * 核对行折扣、单据折扣、运费和舍入差额对单据总计的影响。
+	 *
+	 * @throws Exception 业务对象初始化或规则执行失败时抛出
+	 */
 	public void testPU_A03_LineAndDocumentDiscountShippingAndRounding() throws Exception {
 		PurchaseOrder order = new PurchaseOrder();
 		order.setSupplierCode("AMOUNT-PARTNER");
@@ -84,7 +108,7 @@ public class TestPurchaseAmounts extends AbstractBusinessTestCase {
 		line.setUnitPrice(new BigDecimal("100"));
 		line.setUnitLineTotal(new BigDecimal("200"));
 		line.setDiscount(new BigDecimal("0.8"));
-		executeRule(line, BusinessRuleDeductionDiscount.class);
+		calculateFor(line, PurchaseOrderItem.PROPERTY_DISCOUNT, BusinessRuleDeductionDiscount.class);
 		calculate(line);
 		calculate(order);
 		assertAmount("160", line.getPreTaxLineTotal());
@@ -116,6 +140,11 @@ public class TestPurchaseAmounts extends AbstractBusinessTestCase {
 		assertAmount("80", line.getPriceLC());
 	}
 
+	/**
+	 * 核对数量清零后行总计、税前总计和税额均清零。
+	 *
+	 * @throws Exception 业务对象初始化或规则执行失败时抛出
+	 */
 	public void testPU_A05_ZeroQuantityClearsAmounts() throws Exception {
 		PurchaseOrder order = new PurchaseOrder();
 		order.setSupplierCode("AMOUNT-PARTNER");
@@ -128,7 +157,7 @@ public class TestPurchaseAmounts extends AbstractBusinessTestCase {
 		calculate(order);
 		line.setQuantity(BigDecimal.ZERO);
 		line.setInventoryQuantity(BigDecimal.ZERO);
-		calculatePrice(line);
+		calculateFor(line, PurchaseOrderItem.PROPERTY_LINETOTAL, BusinessRuleDeductionPriceTaxTotal.class);
 		assertAmount("0", line.getLineTotal());
 		assertAmount("0", line.getPreTaxLineTotal());
 		assertAmount("0", line.getTaxTotal());

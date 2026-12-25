@@ -623,40 +623,45 @@ namespace purchase {
             preTax: string;
             /** 税后价格 */
             afterTax: string;
-            /** 计算规则 */
+            /**
+             * 根据触发属性和价格基准换算税前、税后价格。
+             * @param context 本条规则的输入、触发来源和计算结果
+             */
             protected compute(context: ibas.BusinessRuleContextCommon): void {
-                let taxRate: number = ibas.numbers.valueOf(context.inputValues.get(this.taxRate));
-                let preTax: number = ibas.numbers.valueOf(context.inputValues.get(this.preTax));
-                let afterTax: number = ibas.numbers.valueOf(context.inputValues.get(this.afterTax));
+                const triggers =
+                    context.trigger instanceof ibas.BusinessRuleContext ? Array.from(context.trigger.getOutputNames()) : (context.trigger?.split(ibas.DATA_SEPARATOR) ?? []);
+                let taxRate: number = ibas.numbers.valueOf(context.getInputValue(this.taxRate));
+                let preTax: number = ibas.numbers.valueOf(context.getInputValue(this.preTax));
+                let afterTax: number = ibas.numbers.valueOf(context.getInputValue(this.afterTax));
                 if (taxRate < 0) {
-                    context.outputValues.set(this.taxRate, 0);
-                    context.outputValues.set(this.afterTax, preTax);
+                    context.setOutputValue(this.taxRate, 0);
+                    context.setOutputValue(this.afterTax, preTax);
                     return;
                 }
                 if (
-                    ibas.strings.equalsIgnoreCase(this.preTax, context.trigger) ||
-                    (!config.isPriceAnchoringAfterTax() && ibas.strings.equalsIgnoreCase(this.taxRate, context.trigger))
+                    triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.preTax)) ||
+                    (!config.isPriceAnchoringAfterTax() && triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.taxRate)))
                 ) {
                     if (taxRate === 0) {
-                        context.outputValues.set(this.afterTax, preTax);
+                        context.setOutputValue(this.afterTax, preTax);
                     } else {
                         let result: number = preTax * (1 + taxRate);
                         // 差异小于近似位，则忽略
                         if (ibas.numbers.isApproximated(afterTax, result, DECIMAL_PLACES_SUM, 0)) {
                             return;
                         }
-                        context.outputValues.set(this.afterTax, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
+                        context.setOutputValue(this.afterTax, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
                     }
                 } else {
                     if (taxRate === 0) {
-                        context.outputValues.set(this.preTax, afterTax);
+                        context.setOutputValue(this.preTax, afterTax);
                     } else {
                         let result: number = afterTax / (1 + taxRate);
                         // 差异小于近似位，则忽略
                         if (ibas.numbers.isApproximated(preTax, result, DECIMAL_PLACES_SUM, 0)) {
                             return;
                         }
-                        context.outputValues.set(this.preTax, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
+                        context.setOutputValue(this.preTax, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
                     }
                 }
             }
@@ -687,26 +692,35 @@ namespace purchase {
             total: string;
             /** 税率 */
             taxRate: string;
-            /** 计算规则 */
+            /**
+             * 金额或税率变化时重新计算税额并处理无效税率。
+             * @param context 本条规则的输入、触发来源和计算结果
+             */
             protected compute(context: ibas.BusinessRuleContextCommon): void {
-                let taxRate: number = ibas.numbers.valueOf(context.inputValues.get(this.taxRate));
-                let total: number = ibas.numbers.valueOf(context.inputValues.get(this.total));
-                let tax: number = ibas.numbers.valueOf(context.inputValues.get(this.tax));
+                const triggers =
+                    context.trigger instanceof ibas.BusinessRuleContext ? Array.from(context.trigger.getOutputNames()) : (context.trigger?.split(ibas.DATA_SEPARATOR) ?? []);
+                let taxRate: number = ibas.numbers.valueOf(context.getInputValue(this.taxRate));
+                let total: number = ibas.numbers.valueOf(context.getInputValue(this.total));
+                let tax: number = ibas.numbers.valueOf(context.getInputValue(this.tax));
                 if (taxRate < 0) {
-                    context.outputValues.set(this.taxRate, 0);
-                    context.outputValues.set(this.tax, 0);
+                    context.setOutputValue(this.taxRate, 0);
+                    context.setOutputValue(this.tax, 0);
                     return;
                 }
-                if (ibas.strings.equalsIgnoreCase(this.total, context.trigger) || ibas.strings.equalsIgnoreCase(this.taxRate, context.trigger) || tax < 0) {
+                if (
+                    triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.total)) ||
+                    triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.taxRate)) ||
+                    tax < 0
+                ) {
                     if (taxRate === 0 || isNaN(taxRate)) {
-                        context.outputValues.set(this.tax, 0);
+                        context.setOutputValue(this.tax, 0);
                     } else {
                         let result: number = total * taxRate;
                         // 差异小于近似位，则忽略
                         if (ibas.numbers.isApproximated(tax, result, DECIMAL_PLACES_SUM, 0)) {
                             return;
                         }
-                        context.outputValues.set(this.tax, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
+                        context.setOutputValue(this.tax, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
                     }
                 }
             }
@@ -737,21 +751,26 @@ namespace purchase {
             preTotal: string;
             /** 折扣 */
             discount: string;
-            /** 计算规则 */
+            /**
+             * 根据折前金额和折扣计算折后金额，折后金额变化时反推折扣。
+             * @param context 本条规则的输入、触发来源和计算结果
+             */
             protected compute(context: ibas.BusinessRuleContextCommon): void {
-                let discount: number = ibas.numbers.valueOf(context.inputValues.get(this.discount));
-                let total: number = ibas.numbers.valueOf(context.inputValues.get(this.total));
-                let preTotal: number = ibas.numbers.valueOf(context.inputValues.get(this.preTotal));
+                const triggers =
+                    context.trigger instanceof ibas.BusinessRuleContext ? Array.from(context.trigger.getOutputNames()) : (context.trigger?.split(ibas.DATA_SEPARATOR) ?? []);
+                let discount: number = ibas.numbers.valueOf(context.getInputValue(this.discount));
+                let total: number = ibas.numbers.valueOf(context.getInputValue(this.total));
+                let preTotal: number = ibas.numbers.valueOf(context.getInputValue(this.preTotal));
                 if (discount < 0) {
-                    context.outputValues.set(this.discount, 1);
-                    context.outputValues.set(this.total, preTotal);
+                    context.setOutputValue(this.discount, 1);
+                    context.setOutputValue(this.total, preTotal);
                     return;
                 }
-                if (ibas.strings.equalsIgnoreCase(this.total, context.trigger)) {
+                if (triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.total))) {
                     // 折扣后触发，算折扣
                     if (preTotal === 0 || isNaN(preTotal)) {
-                        context.outputValues.set(this.discount, 1);
-                        context.outputValues.set(this.total, 0);
+                        context.setOutputValue(this.discount, 1);
+                        context.setOutputValue(this.total, 0);
                     } else {
                         // 计算前统一小数位
                         preTotal = ibas.numbers.round(preTotal, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined);
@@ -762,18 +781,18 @@ namespace purchase {
                         if (ibas.numbers.isApproximated(discount, result, DECIMAL_PLACES_PERCENTAGE > 4 ? DECIMAL_PLACES_PERCENTAGE : 4, 0)) {
                             return;
                         }
-                        context.outputValues.set(this.discount, ibas.numbers.round(result, 9));
+                        context.setOutputValue(this.discount, ibas.numbers.round(result, 9));
                     }
                 } else {
                     if (discount === 1 || isNaN(discount)) {
-                        context.outputValues.set(this.total, preTotal);
+                        context.setOutputValue(this.total, preTotal);
                     } else {
                         let result: number = preTotal * discount;
                         // 差异小于近似位，则忽略
                         if (ibas.numbers.isApproximated(total, result, DECIMAL_PLACES_SUM, 0)) {
                             return;
                         }
-                        context.outputValues.set(this.total, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
+                        context.setOutputValue(this.total, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
                     }
                 }
             }
@@ -809,20 +828,25 @@ namespace purchase {
             shipTotal: string;
             /** 舍入 */
             diffAmount: string;
-            /** 计算规则 */
+            /**
+             * 汇总折后金额、运费和舍入差额，单据总计变化时反推折后金额。
+             * @param context 本条规则的输入、触发来源和计算结果
+             */
             protected compute(context: ibas.BusinessRuleContextCommon): void {
-                let docTotal: number = ibas.numbers.valueOf(context.inputValues.get(this.docTotal));
-                let disTotal: number = ibas.numbers.valueOf(context.inputValues.get(this.disTotal));
-                let diffAmount: number = ibas.numbers.valueOf(context.inputValues.get(this.diffAmount));
-                let shipTotal: number = !ibas.strings.isEmpty(this.shipTotal) ? ibas.numbers.valueOf(context.inputValues.get(this.shipTotal)) : 0;
+                const triggers =
+                    context.trigger instanceof ibas.BusinessRuleContext ? Array.from(context.trigger.getOutputNames()) : (context.trigger?.split(ibas.DATA_SEPARATOR) ?? []);
+                let docTotal: number = ibas.numbers.valueOf(context.getInputValue(this.docTotal));
+                let disTotal: number = ibas.numbers.valueOf(context.getInputValue(this.disTotal));
+                let diffAmount: number = ibas.numbers.valueOf(context.getInputValue(this.diffAmount));
+                let shipTotal: number = !ibas.strings.isEmpty(this.shipTotal) ? ibas.numbers.valueOf(context.getInputValue(this.shipTotal)) : 0;
 
-                if (ibas.strings.equalsIgnoreCase(this.docTotal, context.trigger) && docTotal > 0) {
+                if (triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.docTotal)) && docTotal > 0) {
                     // 单据总计触发
                     let result: number = docTotal - shipTotal - diffAmount;
-                    context.outputValues.set(this.disTotal, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
+                    context.setOutputValue(this.disTotal, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
                 } else {
                     let result: number = disTotal + shipTotal + diffAmount;
-                    context.outputValues.set(this.docTotal, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
+                    context.setOutputValue(this.docTotal, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
                 }
             }
         }
@@ -852,13 +876,18 @@ namespace purchase {
             quantity: string;
             /** 总计 */
             total: string;
-            /** 计算规则 */
+            /**
+             * 由单价和数量计算金额，金额变化时反推单价。
+             * @param context 本条规则的输入、触发来源和计算结果
+             */
             protected compute(context: ibas.BusinessRuleContextCommon): void {
-                let price: number = ibas.numbers.valueOf(context.inputValues.get(this.price));
-                let quantity: number = ibas.numbers.valueOf(context.inputValues.get(this.quantity));
-                let total: number = ibas.numbers.valueOf(context.inputValues.get(this.total));
+                const triggers =
+                    context.trigger instanceof ibas.BusinessRuleContext ? Array.from(context.trigger.getOutputNames()) : (context.trigger?.split(ibas.DATA_SEPARATOR) ?? []);
+                let price: number = ibas.numbers.valueOf(context.getInputValue(this.price));
+                let quantity: number = ibas.numbers.valueOf(context.getInputValue(this.quantity));
+                let total: number = ibas.numbers.valueOf(context.getInputValue(this.total));
 
-                if (ibas.strings.equalsIgnoreCase(this.total, context.trigger)) {
+                if (triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.total))) {
                     // 总计触发，价格 = 总计 / 数量
                     if (quantity <= 0) {
                         return;
@@ -866,7 +895,7 @@ namespace purchase {
                     let rPrice: number = total / quantity;
                     if (quantity === 1) {
                         // 核心逻辑最优先使用
-                        context.outputValues.set(this.price, ibas.numbers.round(rPrice, TRUNCATE_DECIMALS ? DECIMAL_PLACES_PRICE : 9));
+                        context.setOutputValue(this.price, ibas.numbers.round(rPrice, TRUNCATE_DECIMALS ? DECIMAL_PLACES_PRICE : 9));
                     } else {
                         // 差异小于近似位，则忽略
                         if (
@@ -885,26 +914,26 @@ namespace purchase {
                                 if (DECIMAL_PLACES_PRICE > DECIMAL_PLACES_SUM) {
                                     if (pValue - sValue < 4 * Math.pow(0.1, DECIMAL_PLACES_PRICE)) {
                                         // 按价格截取的小数与总计的差异，小于精度阈值则使用总计的
-                                        context.outputValues.set(this.price, sValue);
+                                        context.setOutputValue(this.price, sValue);
                                     } else {
-                                        context.outputValues.set(this.price, pValue);
+                                        context.setOutputValue(this.price, pValue);
                                     }
                                 } else {
-                                    context.outputValues.set(this.price, pValue);
+                                    context.setOutputValue(this.price, pValue);
                                 }
                             } else {
-                                context.outputValues.set(this.price, ibas.numbers.round(rPrice, 9));
+                                context.setOutputValue(this.price, ibas.numbers.round(rPrice, 9));
                             }
                         }
                     }
                 } else {
                     let result: number = price * quantity;
                     if (quantity === 1) {
-                        context.outputValues.set(this.total, ibas.numbers.round(result));
+                        context.setOutputValue(this.total, ibas.numbers.round(result));
                     } else {
                         // 差异小于近似位，则忽略
                         if (!ibas.numbers.isApproximated(total, result, DECIMAL_PLACES_SUM, 0)) {
-                            context.outputValues.set(this.total, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
+                            context.setOutputValue(this.total, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
                         }
                     }
                 }
@@ -937,39 +966,44 @@ namespace purchase {
             preDiscount: string;
             /** 折扣后价格 */
             afterDiscount: string;
-            /** 计算规则 */
+            /**
+             * 按触发属性推算折前金额、折后金额或折扣。
+             * @param context 本条规则的输入、触发来源和计算结果
+             */
             protected compute(context: ibas.BusinessRuleContextCommon): void {
-                let discount: number = ibas.numbers.valueOf(context.inputValues.get(this.discount));
-                let preDiscount: number = ibas.numbers.valueOf(context.inputValues.get(this.preDiscount));
-                let afterDiscount: number = ibas.numbers.valueOf(context.inputValues.get(this.afterDiscount));
+                const triggers =
+                    context.trigger instanceof ibas.BusinessRuleContext ? Array.from(context.trigger.getOutputNames()) : (context.trigger?.split(ibas.DATA_SEPARATOR) ?? []);
+                let discount: number = ibas.numbers.valueOf(context.getInputValue(this.discount));
+                let preDiscount: number = ibas.numbers.valueOf(context.getInputValue(this.preDiscount));
+                let afterDiscount: number = ibas.numbers.valueOf(context.getInputValue(this.afterDiscount));
 
-                if (ibas.strings.equalsIgnoreCase(this.discount, context.trigger) || ibas.strings.equalsIgnoreCase(this.preDiscount, context.trigger)) {
+                if (triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.discount)) || triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.preDiscount))) {
                     // 折扣触发，算成交价
                     let result: number = preDiscount * discount;
                     // 差异小于近似位，则忽略
                     if (!ibas.numbers.isApproximated(afterDiscount, result, DECIMAL_PLACES_SUM, 0) || discount === 1) {
-                        context.outputValues.set(this.afterDiscount, ibas.numbers.round(result));
+                        context.setOutputValue(this.afterDiscount, ibas.numbers.round(result));
                     }
-                } else if (afterDiscount === 0 && ibas.strings.equalsIgnoreCase(this.afterDiscount, context.trigger)) {
-                    context.outputValues.set(this.discount, 1);
-                    context.outputValues.set(this.preDiscount, afterDiscount);
-                } else if (discount === 1 && ibas.strings.equalsIgnoreCase(this.afterDiscount, context.trigger)) {
+                } else if (afterDiscount === 0 && triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.afterDiscount))) {
+                    context.setOutputValue(this.discount, 1);
+                    context.setOutputValue(this.preDiscount, afterDiscount);
+                } else if (discount === 1 && triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.afterDiscount))) {
                     // 折扣1时，折扣后触发，则使用折扣后，保持折扣1
-                    context.outputValues.set(this.preDiscount, afterDiscount);
+                    context.setOutputValue(this.preDiscount, afterDiscount);
                 } else {
                     if (preDiscount <= 0 || isNaN(preDiscount)) {
-                        context.outputValues.set(this.discount, 1);
-                        context.outputValues.set(this.preDiscount, afterDiscount);
+                        context.setOutputValue(this.discount, 1);
+                        context.setOutputValue(this.preDiscount, afterDiscount);
                     } else {
                         // 非折扣触发，算折扣
                         let result: number = afterDiscount / preDiscount;
                         // 差异小于近似位，则忽略
                         if (!ibas.numbers.isApproximated(discount, result, DECIMAL_PLACES_PERCENTAGE > 4 ? DECIMAL_PLACES_PERCENTAGE : 4, 0)) {
-                            context.outputValues.set(this.discount, ibas.numbers.round(result, 9));
+                            context.setOutputValue(this.discount, ibas.numbers.round(result, 9));
                         } else {
                             // 折扣是1，折前折后不等，则使用折前（折后触发）
                             if (discount === 1 && preDiscount !== afterDiscount) {
-                                context.outputValues.set(this.afterDiscount, preDiscount);
+                                context.setOutputValue(this.afterDiscount, preDiscount);
                             }
                         }
                     }
@@ -1019,16 +1053,21 @@ namespace purchase {
             taxTotal: string;
             /** 税前总计 */
             preTotal: string;
-            /** 计算规则 */
+            /**
+             * 按触发属性联动计算单价、含税金额、税额和税前金额。
+             * @param context 本条规则的输入、触发来源和计算结果
+             */
             protected compute(context: ibas.BusinessRuleContextCommon): void {
-                let price: number = ibas.numbers.valueOf(context.inputValues.get(this.price));
-                let quantity: number = ibas.numbers.valueOf(context.inputValues.get(this.quantity));
-                let total: number = ibas.numbers.valueOf(context.inputValues.get(this.total));
-                let taxRate: number = ibas.numbers.valueOf(context.inputValues.get(this.taxRate));
-                let taxTotal: number = ibas.numbers.valueOf(context.inputValues.get(this.taxTotal));
-                let preTotal: number = ibas.numbers.valueOf(context.inputValues.get(this.preTotal));
+                const triggers =
+                    context.trigger instanceof ibas.BusinessRuleContext ? Array.from(context.trigger.getOutputNames()) : (context.trigger?.split(ibas.DATA_SEPARATOR) ?? []);
+                let price: number = ibas.numbers.valueOf(context.getInputValue(this.price));
+                let quantity: number = ibas.numbers.valueOf(context.getInputValue(this.quantity));
+                let total: number = ibas.numbers.valueOf(context.getInputValue(this.total));
+                let taxRate: number = ibas.numbers.valueOf(context.getInputValue(this.taxRate));
+                let taxTotal: number = ibas.numbers.valueOf(context.getInputValue(this.taxTotal));
+                let preTotal: number = ibas.numbers.valueOf(context.getInputValue(this.preTotal));
 
-                if (ibas.strings.equalsIgnoreCase(this.total, context.trigger)) {
+                if (triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.total))) {
                     if (quantity <= 0) {
                         return;
                     }
@@ -1038,7 +1077,7 @@ namespace purchase {
 
                     if (quantity === 1) {
                         // 核心逻辑最优先使用
-                        context.outputValues.set(this.price, ibas.numbers.round(rPrice, TRUNCATE_DECIMALS ? DECIMAL_PLACES_PRICE : 9));
+                        context.setOutputValue(this.price, ibas.numbers.round(rPrice, TRUNCATE_DECIMALS ? DECIMAL_PLACES_PRICE : 9));
                     } else {
                         // 差异小于近似位，则忽略
                         if (
@@ -1057,15 +1096,15 @@ namespace purchase {
                                 if (DECIMAL_PLACES_PRICE > DECIMAL_PLACES_SUM) {
                                     if (pValue - sValue < 4 * Math.pow(0.1, DECIMAL_PLACES_PRICE)) {
                                         // 按价格截取的小数与总计的差异，小于精度阈值则使用总计的
-                                        context.outputValues.set(this.price, sValue);
+                                        context.setOutputValue(this.price, sValue);
                                     } else {
-                                        context.outputValues.set(this.price, pValue);
+                                        context.setOutputValue(this.price, pValue);
                                     }
                                 } else {
-                                    context.outputValues.set(this.price, pValue);
+                                    context.setOutputValue(this.price, pValue);
                                 }
                             } else {
-                                context.outputValues.set(this.price, ibas.numbers.round(rPrice, 9));
+                                context.setOutputValue(this.price, ibas.numbers.round(rPrice, 9));
                             }
                         }
                     }
@@ -1076,44 +1115,44 @@ namespace purchase {
                             if (TRUNCATE_DECIMALS) {
                                 // 截取小数时，先计算税再通过减法保证等式：preTotal + taxTotal = total
                                 let newTaxTotal: number = ibas.numbers.round(rTaxTotal, DECIMAL_PLACES_SUM);
-                                context.outputValues.set(this.taxTotal, newTaxTotal);
-                                context.outputValues.set(this.preTotal, ibas.numbers.round(total - newTaxTotal, DECIMAL_PLACES_SUM));
+                                context.setOutputValue(this.taxTotal, newTaxTotal);
+                                context.setOutputValue(this.preTotal, ibas.numbers.round(total - newTaxTotal, DECIMAL_PLACES_SUM));
                             } else {
-                                context.outputValues.set(this.preTotal, ibas.numbers.round(rPreTotal));
-                                context.outputValues.set(this.taxTotal, ibas.numbers.round(rTaxTotal));
+                                context.setOutputValue(this.preTotal, ibas.numbers.round(rPreTotal));
+                                context.setOutputValue(this.taxTotal, ibas.numbers.round(rTaxTotal));
                             }
                         } else if (!ibas.numbers.isApproximated(rTaxTotal, taxTotal, DECIMAL_PLACES_SUM, 0) || quantity === 1) {
                             if (TRUNCATE_DECIMALS) {
                                 // 截取小数时，通过减法保证等式
                                 let newTaxTotal: number = ibas.numbers.round(rTaxTotal, DECIMAL_PLACES_SUM);
-                                context.outputValues.set(this.taxTotal, newTaxTotal);
-                                context.outputValues.set(this.preTotal, ibas.numbers.round(total - newTaxTotal, DECIMAL_PLACES_SUM));
+                                context.setOutputValue(this.taxTotal, newTaxTotal);
+                                context.setOutputValue(this.preTotal, ibas.numbers.round(total - newTaxTotal, DECIMAL_PLACES_SUM));
                             } else {
-                                context.outputValues.set(this.taxTotal, ibas.numbers.round(rTaxTotal));
+                                context.setOutputValue(this.taxTotal, ibas.numbers.round(rTaxTotal));
                             }
                         }
                     }
-                } else if (ibas.strings.equalsIgnoreCase(this.taxTotal, context.trigger)) {
+                } else if (triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.taxTotal))) {
                     let rTotal: number = preTotal + taxTotal;
                     // 差异小于近似位，则忽略。且差异金额大于精度阈值
                     if (!ibas.numbers.isApproximated(rTotal, total, DECIMAL_PLACES_SUM, 0) && Math.abs(rTotal - total) > DIFF_THRESHOLD_SUM) {
-                        context.outputValues.set(this.total, ibas.numbers.round(rTotal, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
+                        context.setOutputValue(this.total, ibas.numbers.round(rTotal, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
                     }
                 } else if (
-                    ibas.strings.equalsIgnoreCase(this.price, context.trigger) ||
-                    ibas.strings.equalsIgnoreCase(this.quantity, context.trigger) ||
+                    triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.price)) ||
+                    triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.quantity)) ||
                     // 锚定税后价格时，改变税率
-                    (config.isPriceAnchoringAfterTax() && ibas.strings.equalsIgnoreCase(this.taxRate, context.trigger))
+                    (config.isPriceAnchoringAfterTax() && triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.taxRate)))
                 ) {
                     let rTotal: number = price * quantity;
                     let rPreTotal: number = rTotal / (1 + taxRate);
                     let rTaxTotal: number = rTotal - rPreTotal;
                     // 价格 * 数量 = 总计，核心逻辑最优先使用
                     if (quantity === 1) {
-                        context.outputValues.set(this.total, ibas.numbers.round(rTotal));
+                        context.setOutputValue(this.total, ibas.numbers.round(rTotal));
                     } else {
                         if (!ibas.numbers.isApproximated(rTotal, total, DECIMAL_PLACES_SUM, 0)) {
-                            context.outputValues.set(this.total, ibas.numbers.round(rTotal, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
+                            context.setOutputValue(this.total, ibas.numbers.round(rTotal, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
                         } else if (taxRate === 0) {
                             rPreTotal = total;
                         }
@@ -1126,33 +1165,31 @@ namespace purchase {
                         if (!ibas.numbers.isApproximated(rPreTotal, preTotal, DECIMAL_PLACES_SUM, 0)) {
                             if (TRUNCATE_DECIMALS) {
                                 // 截取小数时，先计算税再通过减法保证等式
-                                let effectiveTotal: number =
-                                    quantity === 1 ? ibas.numbers.round(rTotal) : context.outputValues.has(this.total) ? <number>context.outputValues.get(this.total) : total;
+                                let effectiveTotal: number = quantity === 1 ? ibas.numbers.round(rTotal) : (context.getOutputValue<number>(this.total) ?? total);
                                 let newTaxTotal: number = ibas.numbers.round(rTaxTotal, DECIMAL_PLACES_SUM);
-                                context.outputValues.set(this.taxTotal, newTaxTotal);
-                                context.outputValues.set(this.preTotal, ibas.numbers.round(effectiveTotal - newTaxTotal, DECIMAL_PLACES_SUM));
+                                context.setOutputValue(this.taxTotal, newTaxTotal);
+                                context.setOutputValue(this.preTotal, ibas.numbers.round(effectiveTotal - newTaxTotal, DECIMAL_PLACES_SUM));
                             } else {
-                                context.outputValues.set(this.preTotal, ibas.numbers.round(rPreTotal));
-                                context.outputValues.set(this.taxTotal, ibas.numbers.round(rTaxTotal));
+                                context.setOutputValue(this.preTotal, ibas.numbers.round(rPreTotal));
+                                context.setOutputValue(this.taxTotal, ibas.numbers.round(rTaxTotal));
                             }
                         } else if (!ibas.numbers.isApproximated(rTaxTotal, taxTotal, DECIMAL_PLACES_SUM, 0)) {
                             if (TRUNCATE_DECIMALS) {
-                                let effectiveTotal: number =
-                                    quantity === 1 ? ibas.numbers.round(rTotal) : context.outputValues.has(this.total) ? <number>context.outputValues.get(this.total) : total;
+                                let effectiveTotal: number = quantity === 1 ? ibas.numbers.round(rTotal) : (context.getOutputValue<number>(this.total) ?? total);
                                 let newTaxTotal: number = ibas.numbers.round(rTaxTotal, DECIMAL_PLACES_SUM);
-                                context.outputValues.set(this.taxTotal, newTaxTotal);
-                                context.outputValues.set(this.preTotal, ibas.numbers.round(effectiveTotal - newTaxTotal, DECIMAL_PLACES_SUM));
+                                context.setOutputValue(this.taxTotal, newTaxTotal);
+                                context.setOutputValue(this.preTotal, ibas.numbers.round(effectiveTotal - newTaxTotal, DECIMAL_PLACES_SUM));
                             } else {
-                                context.outputValues.set(this.taxTotal, ibas.numbers.round(rTaxTotal));
+                                context.setOutputValue(this.taxTotal, ibas.numbers.round(rTaxTotal));
                             }
                         }
                     }
-                } else if (ibas.strings.equalsIgnoreCase(this.taxRate, context.trigger)) {
+                } else if (triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.taxRate))) {
                     let rPrice: number = quantity === 0 ? 0 : (preTotal * (1 + taxRate)) / quantity;
                     if (!ibas.numbers.isApproximated(rPrice, price)) {
-                        context.outputValues.set(this.price, ibas.numbers.round(rPrice, TRUNCATE_DECIMALS ? DECIMAL_PLACES_PRICE : undefined));
+                        context.setOutputValue(this.price, ibas.numbers.round(rPrice, TRUNCATE_DECIMALS ? DECIMAL_PLACES_PRICE : undefined));
                     }
-                } else if (ibas.strings.equalsIgnoreCase(this.preTotal, context.trigger)) {
+                } else if (triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.preTotal))) {
                     let rTaxTotal: number = preTotal * taxRate;
                     let rTotal: number = preTotal + rTaxTotal;
                     // 税前 + 税 与 价格 * 数量，差异小时，使用明显值
@@ -1167,21 +1204,21 @@ namespace purchase {
                     } else {
                         // 差异小于近似位，则忽略
                         if (!ibas.numbers.isApproximated(rTaxTotal, taxTotal, DECIMAL_PLACES_SUM, 0)) {
-                            context.outputValues.set(this.taxTotal, ibas.numbers.round(rTaxTotal, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
+                            context.setOutputValue(this.taxTotal, ibas.numbers.round(rTaxTotal, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
                         }
                         if (quantity === 1) {
-                            context.outputValues.set(this.total, ibas.numbers.round(rTotal));
+                            context.setOutputValue(this.total, ibas.numbers.round(rTotal));
                         } else {
                             // 差异小于近似位，则忽略。且差异金额大于精度阈值
                             if (!ibas.numbers.isApproximated(rTotal, total, DECIMAL_PLACES_SUM, 0) && Math.abs(rTotal - total) > DIFF_THRESHOLD_SUM) {
-                                context.outputValues.set(this.total, ibas.numbers.round(rTotal, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
+                                context.setOutputValue(this.total, ibas.numbers.round(rTotal, TRUNCATE_DECIMALS ? DECIMAL_PLACES_SUM : undefined));
                             }
                         }
                         // 更新价格保持一致
                         if (quantity > 0) {
                             let rPrice: number = rTotal / quantity;
                             if (!ibas.numbers.isApproximated(rPrice, price, DECIMAL_PLACES_PRICE)) {
-                                context.outputValues.set(this.price, ibas.numbers.round(rPrice, TRUNCATE_DECIMALS ? DECIMAL_PLACES_PRICE : undefined));
+                                context.setOutputValue(this.price, ibas.numbers.round(rPrice, TRUNCATE_DECIMALS ? DECIMAL_PLACES_PRICE : undefined));
                             }
                         }
                     }
@@ -1211,15 +1248,20 @@ namespace purchase {
             discount: string;
             /** 折扣前价格 */
             inverseDiscount: string;
-            /** 计算规则 */
+            /**
+             * 反折扣变化时推算折扣。
+             * @param context 本条规则的输入、触发来源和计算结果
+             */
             protected compute(context: ibas.BusinessRuleContextCommon): void {
-                let discount: number = ibas.numbers.valueOf(context.inputValues.get(this.discount));
-                let inverseDiscount: number = ibas.numbers.valueOf(context.inputValues.get(this.inverseDiscount));
+                const triggers =
+                    context.trigger instanceof ibas.BusinessRuleContext ? Array.from(context.trigger.getOutputNames()) : (context.trigger?.split(ibas.DATA_SEPARATOR) ?? []);
+                let discount: number = ibas.numbers.valueOf(context.getInputValue(this.discount));
+                let inverseDiscount: number = ibas.numbers.valueOf(context.getInputValue(this.inverseDiscount));
 
-                if (ibas.strings.equalsIgnoreCase(this.inverseDiscount, context.trigger)) {
+                if (triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.inverseDiscount))) {
                     let result: number = 1 - inverseDiscount;
                     if (!ibas.numbers.isApproximated(result, discount, DECIMAL_PLACES_PERCENTAGE > 4 ? DECIMAL_PLACES_PERCENTAGE : 4, 0)) {
-                        context.outputValues.set(this.discount, ibas.numbers.round(result, 9));
+                        context.setOutputValue(this.discount, ibas.numbers.round(result, 9));
                     }
                 }
             }
@@ -1251,30 +1293,36 @@ namespace purchase {
             amount: string;
             rate: string;
 
+            /**
+             * 按汇率换算本币和交易币金额，汇率为零时按一处理。
+             * @param context 本条规则的输入、触发来源和计算结果
+             */
             protected compute(context: ibas.BusinessRuleContextCommon): void {
-                let amountLC: number = ibas.numbers.valueOf(context.inputValues.get(this.amountLC));
-                let amount: number = ibas.numbers.valueOf(context.inputValues.get(this.amount));
-                let rate: number = ibas.numbers.valueOf(context.inputValues.get(this.rate));
+                const triggers =
+                    context.trigger instanceof ibas.BusinessRuleContext ? Array.from(context.trigger.getOutputNames()) : (context.trigger?.split(ibas.DATA_SEPARATOR) ?? []);
+                let amountLC: number = ibas.numbers.valueOf(context.getInputValue(this.amountLC));
+                let amount: number = ibas.numbers.valueOf(context.getInputValue(this.amount));
+                let rate: number = ibas.numbers.valueOf(context.getInputValue(this.rate));
                 if (rate === 0) {
                     rate = 1;
                 }
-                if (ibas.strings.equalsIgnoreCase(this.amountLC, context.trigger) || ibas.strings.equalsIgnoreCase(this.rate, context.trigger)) {
+                if (triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.amountLC)) || triggers.some((name) => ibas.strings.equalsIgnoreCase(name, this.rate))) {
                     if (rate !== 1) {
                         let result: number = amountLC * rate;
                         if (!ibas.numbers.isApproximated(result, amount, DECIMAL_PLACES_PRICE, 0) && Math.abs(result - amount) > Math.pow(0.1, DECIMAL_PLACES_PRICE - 1)) {
-                            context.outputValues.set(this.amount, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_PRICE : undefined));
+                            context.setOutputValue(this.amount, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_PRICE : undefined));
                         }
                     } else {
-                        context.outputValues.set(this.amount, amountLC);
+                        context.setOutputValue(this.amount, amountLC);
                     }
                 } else {
                     if (rate !== 1) {
                         let result: number = amount / rate;
                         if (!ibas.numbers.isApproximated(result, amountLC, DECIMAL_PLACES_PRICE, 0)) {
-                            context.outputValues.set(this.amountLC, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_PRICE : undefined));
+                            context.setOutputValue(this.amountLC, ibas.numbers.round(result, TRUNCATE_DECIMALS ? DECIMAL_PLACES_PRICE : undefined));
                         }
                     } else {
-                        context.outputValues.set(this.amountLC, amount);
+                        context.setOutputValue(this.amountLC, amount);
                     }
                 }
             }
@@ -1301,13 +1349,17 @@ namespace purchase {
             rounding: string;
             amount: string;
 
+            /**
+             * 关闭舍入时清零差异金额。
+             * @param context 本条规则的输入、触发来源和计算结果
+             */
             protected compute(context: ibas.BusinessRuleContextCommon): void {
-                let rounding: ibas.emYesNo = context.inputValues.get(this.rounding);
-                let amount: number = ibas.numbers.valueOf(context.inputValues.get(this.amount));
+                let rounding: ibas.emYesNo = context.getInputValue(this.rounding);
+                let amount: number = ibas.numbers.valueOf(context.getInputValue(this.amount));
 
                 if (rounding === ibas.emYesNo.NO) {
                     if (amount !== 0) {
-                        context.outputValues.set(this.amount, 0);
+                        context.setOutputValue(this.amount, 0);
                     }
                 }
             }

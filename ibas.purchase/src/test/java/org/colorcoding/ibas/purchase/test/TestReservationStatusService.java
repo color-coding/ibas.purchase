@@ -11,7 +11,6 @@ import org.colorcoding.ibas.bobas.common.IOperationResult;
 import org.colorcoding.ibas.bobas.data.emBOStatus;
 import org.colorcoding.ibas.bobas.data.emDocumentStatus;
 import org.colorcoding.ibas.bobas.data.emYesNo;
-import org.colorcoding.ibas.businesspartner.bo.customer.Customer;
 import org.colorcoding.ibas.businesspartner.bo.customer.ICustomer;
 import org.colorcoding.ibas.businesspartner.bo.supplier.ISupplier;
 import org.colorcoding.ibas.businesspartner.repository.BORepositoryBusinessPartner;
@@ -95,7 +94,8 @@ import org.colorcoding.ibas.sales.repository.BORepositorySales;
  * </p>
  * <ul>
  * <li>RS-01：SO 创建后预留 status=OPEN（lineStatus=RELEASED）</li>
- * <li>RS-02：SO canceled → 采购来源 OrderedReservation 的 targetClosed=YES 且 status=CLOSED</li>
+ * <li>RS-02：SO canceled → 采购来源 OrderedReservation 的 targetClosed=YES 且
+ * status=CLOSED</li>
  * <li>RS-03：SO 行 lineStatus PLANNED → 预留 status=OPEN（qty>closedQty=0）</li>
  * <li>RS-04：PD 收货后 → InventoryReservation 存在且 status=OPEN</li>
  * <li>RS-05：SD 交货后 → InventoryReservation closedQuantity 满足 →
@@ -549,7 +549,8 @@ public class TestReservationStatusService extends AbstractPurchaseQuantityTestCa
 		String previous = org.colorcoding.ibas.sales.MyConfiguration.getConfigValue(
 				org.colorcoding.ibas.sales.MyConfiguration.CONFIG_ITEM_ENABLE_RESTORE_RESERVATION_STATUS);
 		org.colorcoding.ibas.sales.MyConfiguration.create().addConfigValue(
-				org.colorcoding.ibas.sales.MyConfiguration.CONFIG_ITEM_ENABLE_RESTORE_RESERVATION_STATUS, String.valueOf(restore));
+				org.colorcoding.ibas.sales.MyConfiguration.CONFIG_ITEM_ENABLE_RESTORE_RESERVATION_STATUS,
+				String.valueOf(restore));
 		try {
 			BigDecimal QTY = Decimals.valueOf(10);
 			IWarehouse wh;
@@ -602,7 +603,8 @@ public class TestReservationStatusService extends AbstractPurchaseQuantityTestCa
 						assertEquals("Source purchase order remains active.", emYesNo.NO, r.getSourceDocumentClosed());
 						assertEquals("Target close flag must follow the same restore policy.",
 								restore ? emYesNo.NO : emYesNo.YES, r.getTargetDocumentClosed());
-						assertEqualsBD("Restoring must not consume any reservation quantity.", BigDecimal.ZERO, r.getClosedQuantity());
+						assertEqualsBD("Restoring must not consume any reservation quantity.", BigDecimal.ZERO,
+								r.getClosedQuantity());
 					}
 				}
 			}

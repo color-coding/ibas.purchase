@@ -10,7 +10,6 @@ import org.colorcoding.ibas.bobas.common.ICriteria;
 import org.colorcoding.ibas.bobas.common.IOperationResult;
 import org.colorcoding.ibas.bobas.data.emBOStatus;
 import org.colorcoding.ibas.bobas.data.emYesNo;
-import org.colorcoding.ibas.businesspartner.bo.customer.Customer;
 import org.colorcoding.ibas.businesspartner.bo.customer.ICustomer;
 import org.colorcoding.ibas.businesspartner.bo.supplier.ISupplier;
 import org.colorcoding.ibas.businesspartner.repository.BORepositoryBusinessPartner;
@@ -456,10 +455,12 @@ public class TestReservationChain extends AbstractPurchaseQuantityTestCase {
 					result.getError() instanceof org.colorcoding.ibas.bobas.logic.BusinessLogicException);
 			assertTrue("Expected insufficient inventory error: " + result.getError().getMessage(),
 					result.getError().getMessage().contains("数量不足"));
-			IPurchaseDelivery saved = BOUtilities.valueOf(pRepo.fetchPurchaseDelivery(pd.getCriteria())).firstOrDefault();
+			IPurchaseDelivery saved = BOUtilities.valueOf(pRepo.fetchPurchaseDelivery(pd.getCriteria()))
+					.firstOrDefault();
 			assertNotNull("Rejected cancellation must preserve the receipt.", saved);
 			assertEquals(emYesNo.NO, saved.getCanceled());
-			IPurchaseOrder savedOrder = BOUtilities.valueOf(pRepo.fetchPurchaseOrder(po.getCriteria())).firstOrDefault();
+			IPurchaseOrder savedOrder = BOUtilities.valueOf(pRepo.fetchPurchaseOrder(po.getCriteria()))
+					.firstOrDefault();
 			assertEqualsBD("Order fulfilled quantity must remain unchanged.", QTY,
 					savedOrder.getPurchaseOrderItems().sum(c -> c.getClosedQuantity()));
 			assertQuantities(mRepo, mt, wh.getCode(), QTY, QTY, Decimals.VALUE_ZERO);
@@ -475,7 +476,8 @@ public class TestReservationChain extends AbstractPurchaseQuantityTestCase {
 				saved.setCanceled(emYesNo.YES);
 				BOUtilities.valueOf(pRepo.savePurchaseDelivery(saved));
 				assertQuantities(mRepo, mt, wh.getCode(), Decimals.VALUE_ZERO, QTY, QTY);
-				IPurchaseOrder reopened = BOUtilities.valueOf(pRepo.fetchPurchaseOrder(po.getCriteria())).firstOrDefault();
+				IPurchaseOrder reopened = BOUtilities.valueOf(pRepo.fetchPurchaseOrder(po.getCriteria()))
+						.firstOrDefault();
 				assertEqualsBD("Released receipt cancellation must reopen the order.", Decimals.VALUE_ZERO,
 						reopened.getPurchaseOrderItems().sum(c -> c.getClosedQuantity()));
 			}

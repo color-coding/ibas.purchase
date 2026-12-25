@@ -569,14 +569,21 @@ namespace purchase {
                 this.add(item);
                 return item;
             }
-            /** 子项属性改变时 */
+            /**
+             * 删除或取消标记变化时仅通知集合长度，父项规则由明细上下文统一触发。
+             * @param item 发生变化的明细
+             * @param name 当前修改的属性名
+             * @throws Error 明细联动或集合监听器处理失败时抛出
+             */
             protected onItemPropertyChanged(item: BlanketAgreementItem, name: string): void {
                 // 标记删除触发集合行变化
                 if (
                     ibas.strings.equalsIgnoreCase(name, BlanketAgreementItem.PROPERTY_DELETED_NAME) ||
                     ibas.strings.equalsIgnoreCase(name, BlanketAgreementItem.PROPERTY_CANCELED_NAME)
                 ) {
-                    this.firePropertyChanged("length");
+                    super.onItemPropertyChanged(item, "isDeleted");
+                } else {
+                    super.onItemPropertyChanged(item, name);
                 }
             }
         }

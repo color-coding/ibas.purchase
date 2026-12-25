@@ -565,6 +565,10 @@ namespace purchase {
                 this.setProperty(PurchaseRequest.PROPERTY_ITEMSPRETAXTOTAL_NAME, value);
             }
 
+            /**
+             * 注册单据计算规则，并声明明细汇总筛选条件使用的属性。
+             * @returns 按执行顺序排列的单据规则
+             */
             protected registerRules(): ibas.IBusinessRule[] {
                 return [
                     // 计算行-总计（含税）
@@ -578,7 +582,8 @@ namespace purchase {
                                 return false;
                             }
                             return true;
-                        }
+                        },
+                        PurchaseRequestItem.PROPERTY_DELETED_NAME
                     ),
                     // 计算行-税总计
                     new ibas.BusinessRuleSumElements(
@@ -591,7 +596,8 @@ namespace purchase {
                                 return false;
                             }
                             return true;
-                        }
+                        },
+                        PurchaseRequestItem.PROPERTY_DELETED_NAME
                     ),
                     // 计算行-税前总计
                     new ibas.BusinessRuleSumElements(
@@ -604,7 +610,8 @@ namespace purchase {
                                 return false;
                             }
                             return true;
-                        }
+                        },
+                        PurchaseRequestItem.PROPERTY_DELETED_NAME
                     ),
                     // 单据总计 = 总计（含税）
                     new BusinessRuleDeductionDocumentTotal(PurchaseRequest.PROPERTY_DOCUMENTTOTAL_NAME, PurchaseRequest.PROPERTY_ITEMSLINETOTAL_NAME, undefined)
@@ -618,14 +625,13 @@ namespace purchase {
             }
             /** 转换之前 */
             beforeConvert(): void {}
-            /** 数据解析后 */
+            /**
+             * 解析完成后一次触发各明细集合的汇总及后续计算。
+             * @throws ibas.BusinessRuleError 汇总、联动计算或校验失败时抛出
+             */
             afterParsing(): void {
-                // 计算部分业务逻辑
-                for (let rule of ibas.businessRulesManager.getRules(ibas.objects.typeOf(this))) {
-                    if (rule instanceof ibas.BusinessRuleSumElements) {
-                        rule.execute(this);
-                    }
-                }
+                const executor = ibas.businessRulesManager.getExecutor(ibas.objects.typeOf(this));
+                executor.execute(this, PurchaseRequest.PROPERTY_PURCHASEREQUESTITEMS_NAME);
             }
         }
 
@@ -690,14 +696,21 @@ namespace purchase {
                     }
                 }
             }
-            /** 子项属性改变时 */
+            /**
+             * 删除或取消标记变化时仅通知集合长度，父项规则由明细上下文统一触发。
+             * @param item 发生变化的明细
+             * @param name 当前修改的属性名
+             * @throws Error 明细联动或集合监听器处理失败时抛出
+             */
             protected onItemPropertyChanged(item: PurchaseRequestItem, name: string): void {
                 // 标记删除触发集合行变化
                 if (
                     ibas.strings.equalsIgnoreCase(name, PurchaseRequestItem.PROPERTY_DELETED_NAME) ||
                     ibas.strings.equalsIgnoreCase(name, PurchaseRequestItem.PROPERTY_CANCELED_NAME)
                 ) {
-                    this.firePropertyChanged("length");
+                    super.onItemPropertyChanged(item, "isDeleted");
+                } else {
+                    super.onItemPropertyChanged(item, name);
                 }
             }
         }

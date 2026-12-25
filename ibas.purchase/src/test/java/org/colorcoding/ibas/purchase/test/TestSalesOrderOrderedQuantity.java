@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 
 import org.colorcoding.ibas.bobas.bo.BOUtilities;
 import org.colorcoding.ibas.bobas.common.Decimals;
-import org.colorcoding.ibas.businesspartner.bo.customer.Customer;
 import org.colorcoding.ibas.businesspartner.bo.customer.ICustomer;
 import org.colorcoding.ibas.businesspartner.bo.supplier.ISupplier;
 import org.colorcoding.ibas.businesspartner.repository.BORepositoryBusinessPartner;
@@ -23,9 +22,15 @@ import org.colorcoding.ibas.sales.repository.BORepositorySales;
 /**
  * PO 基于 SO 创建 → 推进 SO.orderedQuantity 测试。
  *
- * <p>覆盖矩阵 §1.7 sales/SalesOrderOrderService：</p>
- * <p>触发条件：PurchaseOrderItem.baseDocumentType == SalesOrder.BUSINESS_OBJECT_CODE</p>
- * <p>效应：SalesOrderItem.orderedQuantity += PO.quantity</p>
+ * <p>
+ * 覆盖矩阵 §1.7 sales/SalesOrderOrderService：
+ * </p>
+ * <p>
+ * 触发条件：PurchaseOrderItem.baseDocumentType == SalesOrder.BUSINESS_OBJECT_CODE
+ * </p>
+ * <p>
+ * 效应：SalesOrderItem.orderedQuantity += PO.quantity
+ * </p>
  */
 public class TestSalesOrderOrderedQuantity extends AbstractPurchaseQuantityTestCase {
 
